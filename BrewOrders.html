@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brew Monk Tea | Order Panel</title>
+    <!-- Tools -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f7f7f5; }
+        .order-card { transition: all 0.3s ease; animation: slideUp 0.4s ease-out; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <!-- Top Bar -->
+    <nav class="bg-[#1a3c34] text-white p-5 shadow-xl sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tighter">BREW MONK TEA</h1>
+                <p class="text-xs text-emerald-400 font-bold uppercase tracking-[0.2em]">Live Order Receiver</p>
+            </div>
+            <div id="status" class="flex items-center gap-2 bg-[#0d211d] px-4 py-2 rounded-full border border-emerald-900">
+                <div class="h-2 w-2 bg-emerald-500 rounded-full animate-pulse"></div>
+                <span class="text-[10px] font-bold tracking-widest">SYSTEM ONLINE</span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto p-6">
+        <!-- Dashboard Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200">
+                <p class="text-stone-500 text-xs font-bold uppercase">Incoming Orders</p>
+                <h2 id="order-count" class="text-3xl font-black text-[#1a3c34]">0</h2>
+            </div>
+        </div>
+
+        <!-- Orders Grid -->
+        <div id="orders-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Orders will load here -->
+            <div class="col-span-full py-20 text-center">
+                <div class="animate-spin h-8 w-8 border-4 border-emerald-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+                <p class="text-stone-400 font-medium">Connecting to Brew Monk Database...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- YOUR DATABASE CONNECTION ---
+        const SB_URL = "https://mionzcpdxgwzfvmnvmqe.supabase.co";
+        const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pb256Y3BkeGd3emZ2bW52bXFlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc3NjE5OTMsImV4cCI6MjA4MzMzNzk5M30.52wvb_xOe6FIun0UEQ3y_8UZyvwKpVLVQD0l8XE9Aw";
+        
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        // --- FETCH ORDERS ---
+        async function fetchOrders() {
+            const { data, error } = await supabaseClient
+                .from('orders') // Assumes your table name is 'orders'
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error("Error:", error);
+                return;
+            }
+            renderOrders(data);
+        }
+
+        // --- RENDER ORDERS ON SCREEN ---
+        function renderOrders(orders) {
+            const grid = document.getElementById('orders-grid');
+            const countDisplay = document.getElementById('order-count');
+            
+            countDisplay.innerText = orders.length;
+
+            if (orders.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-20 text-center bg-white rounded-3xl border-2 border-dashed border-stone-200">
+                        <p class="text-stone-400 font-bold text-xl uppercase tracking-tighter">No Active Orders</p>
+                    </div>`;
+                return;
+            }
+
+            grid.innerHTML = ''; 
+
+            orders.forEach(order => {
+                const card = document.createElement('div');
+                card.className = "order-card bg-white rounded-3xl shadow-sm border border-stone-200 overflow-hidden flex flex-col hover:shadow-xl hover:border-emerald-200 transition-all";
+                
+                card.innerHTML = `
+                    <div class="p-6 flex-grow">
+                        <div class="flex justify-between items-start mb-6">
+                            <span class="bg-stone-100 text-stone-500 text-[10px] font-bold px-3 py-1 rounded-full uppercase">
+                                ${new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            </span>
+                            <span class="text-emerald-700 font-extrabold text-lg">$${order.total_price}</span>
+                        </div>
+                        
+                        <h3 class="text-xl font-extrabold text-stone-800 mb-1">${order.customer_name}</h3>
+                        <p class="text-stone-400 text-xs font-bold mb-4 uppercase tracking-widest">Items Ordered</p>
+                        
+                        <div class="bg-stone-50 p-4 rounded-2xl text-stone-700 text-sm font-medium italic border border-stone-100">
+                            ${order.items}
+                        </div>
+                    </div>
+                    
+                    <button onclick="markDone(${order.id})" class="m-4 mt-0 bg-[#1a3c34] hover:bg-emerald-600 text-white font-bold py-4 rounded-2xl transition-all active:scale-95 shadow-lg shadow-emerald-900/10">
+                        COMPLETE ORDER
+                    </button>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // --- MARK AS DONE (DELETE) ---
+        async function markDone(id) {
+            const { error } = await supabaseClient
+                .from('orders')
+                .delete()
+                .eq('id', id);
+
+            if (!error) {
+                // Play a small sound if you want
+                fetchOrders(); 
+            }
+        }
+
+        // --- AUTO REFRESH EVERY 5 SECONDS ---
+        fetchOrders();
+        setInterval(fetchOrders, 5000);
+
+    </script>
+</body>
+</html>
